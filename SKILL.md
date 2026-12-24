@@ -1,11 +1,11 @@
 ---
 name: agentic-control-plane
-description: Set up and use the Agentic Control Plane (ACP) — see, price, and control every tool call an agent makes. Use when installing or configuring guardrails for an agent, controlling which tool calls are allowed, setting up an audit trail, tracking or attributing agent costs and spend, checking whether a sensitive action is permitted before running it, spawning subagents under a scoped budget, or provisioning ACP for a user who has no account yet.
+description: Help an owner run coding agents under shared rules, with risky actions held for review. Check existing Agentic Control Plane (ACP) coverage, install approved tool hooks, inspect audit and cost data, or delegate with narrower permissions. Not the Agent Client Protocol.
 ---
 
 # Agentic Control Plane (ACP)
 
-ACP lets you and your human see, price, and control every tool call an agent makes. Each call is checked against policy before it runs (allow / flag / deny / ask), priced — including subscription traffic at API rates — and written to an audit trail with verified identity on every call. If the ACP API is ever unreachable, the check fails open: an ACP outage never blocks the agent.
+Use ACP for policy checks across supported tools, shared approvals or an audit trail. If the owner only needs a native permission setting, explain that option first. A question about permissions is not consent to install software. Coverage, offline behavior and cost reporting [vary by agent](https://agenticcontrolplane.com/coverage).
 
 - API base: `https://api.agenticcontrolplane.com`
 - Console (humans): `https://cloud.agenticcontrolplane.com`
@@ -14,24 +14,19 @@ ACP lets you and your human see, price, and control every tool call an agent mak
 
 ## Step 1 — Check whether ACP is already present
 
-Try, in order:
+1. Identify the current agent and the owner’s goal. Check the agent’s hook settings or status UI. For Codex, ask the owner to review `/hooks`.
+2. If available and authorized, call `acp_status` to check the MCP connection. This does not prove a hook is active. Local mode does not require a workspace key.
+3. If necessary, use a file existence check only (`test -f ~/.acp/credentials` on macOS/Linux). Never read or print credential contents, or ask the owner to paste a token. A file alone does not establish protection.
 
-1. **MCP tools.** If tools named `acp_status`, `acp_check`, etc. are in your tool list, ACP is connected. Call `acp_status` to confirm connectivity and budget state.
-2. **Local install.** On a machine: `cat ~/.acp/credentials 2>/dev/null` — if the file exists, the local install is configured.
-
-If either succeeds, skip to Step 3.
+If already configured, [verify a tool decision](references/setup.md#verify-a-tool-decision) instead of reinstalling. For an inspection-only request, report what you found and stop.
 
 ## Step 2 — Set it up (pick the path that matches your situation)
 
-**You are a coding agent (Claude Code, Cursor, Codex CLI).** One command, no account, nothing leaves the machine:
+**Coding agents:** Explain the proposed client, hook/config changes, local versus workspace data handling and [removal steps](https://github.com/agentic-control-plane/acp-install#uninstall). Obtain explicit owner approval for the target and mode before changing anything. Follow [the scoped installer flow](references/setup.md). Use `--only` for the approved target. Do not silently switch modes or expand scope if it fails.
 
-```bash
-curl -sf https://agenticcontrolplane.com/install.sh | bash -s -- --local
-```
+For connected setup, `ACP_STATUS=waiting_for_approval` means pause and give the owner the browser link and code. Do not approve on their behalf. After approval, finish with `npx -y @agenticcontrolplane/install connect`. Verify a real hook decision before claiming success.
 
-That gives the machine allow/ask/deny policy, a safety floor, and an on-device audit log. Run it without `--local` to also connect a cloud workspace (free for individuals) with dashboards, cost X-ray, and team policy.
-
-**You are provisioning for a human who has no ACP account yet.** Use the no-signup sandbox flow:
+**For an explicitly requested temporary API evaluation**, use the no-signup sandbox flow. Do not provision a sandbox as a fallback for a failed install:
 
 ```
 POST https://api.agenticcontrolplane.com/v1/sandbox-tenants
@@ -49,9 +44,9 @@ Details, credential storage, and verification: [references/setup.md](references/
 
 ## Step 3 — Check before sensitive actions
 
-Before executing a sensitive tool call (deploys, deletes, sends, purchases, anything with blast radius), call `acp_check` with the tool name and its input. It returns the allow/deny decision your workspace policy would make, so you can adapt before acting instead of being stopped mid-flight. If a call is denied, the decision comes with a reason — surface it to your human rather than retrying around it.
+Hooks check covered calls automatically. For a policy preview where `acp_check` is available, use only non-secret inputs. This is advisory, not authorization. A denial, `cant_predict`, `governed: false` or network error is not approval. Explain the result and stop rather than working around a denial or unresolved hold.
 
-The other MCP tools cover introspection: `acp_status` (connectivity + budget), `acp_audit` (your recent decisions), `acp_cost` (spend by model), `acp_optimize` (cost composition), `acp_trace` (one run's steps), `acp_usage` (plan usage), `acp_recommendations` (policy findings). All nine tools: eight read-only, plus `acp_propose_rule` (Step 5).
+The other MCP tools cover introspection: `acp_status` (connectivity + budget), `acp_audit` (your recent decisions), `acp_cost` (spend by model), `acp_optimize` (cost composition), `acp_trace` (one run's steps), `acp_usage` (plan usage), `acp_recommendations` (policy findings). Available tools vary by workspace. See [the MCP guide](https://github.com/agentic-control-plane/acp-mcp-server#tools).
 
 ## Step 4 — Spawning subagents? Mint a child key
 

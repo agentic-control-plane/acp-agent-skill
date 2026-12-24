@@ -2,29 +2,31 @@
 
 ## Path A: Local install (coding agents)
 
-```bash
-curl -sf https://agenticcontrolplane.com/install.sh | bash -s -- --local
-```
-
-- `--local`: allow/ask/deny policy, a safety floor, and an on-device audit log for Claude Code, Cursor, and Codex CLI. No account, nothing leaves the machine.
-- Without `--local`: also connects a cloud workspace (free for individuals) with dashboards, cost X-ray, and team policy.
-
-The local hook checks each tool call before it runs and fails open if the API is unreachable — the agent is never blocked by an ACP outage.
-
-## Path B: Cloud workspace token (existing account)
-
-If the human already has an account and you need to connect this machine:
-
-1. Open `https://cloud.agenticcontrolplane.com/plugin/authorize` in their browser. They sign in (Google or email) and are shown a token.
-2. Ask them to paste the token to you, then store it:
+First confirm the owner wants persistent hook changes and which client to modify. These examples use Codex on macOS or Linux with Node.js 18+ and npm. For Claude Code, change both `codex` values to `claude-code` when Claude Code is installing for itself. Review [supported clients](https://agenticcontrolplane.com/coverage) and [files changed](https://agenticcontrolplane.com/install-explained) before running anything.
 
 ```bash
-mkdir -p ~/.acp && echo "THE_TOKEN" > ~/.acp/credentials && chmod 600 ~/.acp/credentials
+npx -y @agenticcontrolplane/install --agent=codex --only=codex --local
 ```
 
-3. Verify: if the ACP MCP tools are in your tool list, call `acp_status` — it confirms connectivity and mode. Otherwise, make any ordinary tool call and confirm it appears in the audit trail (next step); a fresh row is the proof the hook is wired.
+Local mode downloads components during installation, then checks supported calls and logs decisions on-device without an account. If `~/.acp/credentials` already exists, this machine stays connected and calls still go to that workspace, even with `--local`. If you connect a workspace later, the buffered local history uploads to it, including up to 500 characters of each call's arguments. Skip device authorization for local mode and proceed to verification.
 
-4. Point them at their audit trail: `https://cloud.agenticcontrolplane.com/logs` — every tool call shows up there in real time, with filtering by tool name, identity, time range, and decision.
+## Path B: Connected workspace
+
+Connected mode sends covered tool activity to ACP for workspace policy and logging. With the owner’s permission, select just the intended client. `--agent` identifies the caller; `--only` specifies what to configure.
+
+```bash
+npx -y @agenticcontrolplane/install --agent=codex --only=codex
+```
+
+- `ACP_STATUS=waiting_for_approval`: give the owner the browser link and short code privately, then stop. An initial exit code of zero does not mean connected. Never ask for a key in chat.
+- After the owner approves, run `npx -y @agenticcontrolplane/install connect`. If it returns `new_code`, give the owner the replacement code and wait again.
+- `ACP_STATUS=connected`: verify the hook below. For errors or unclear results, report the blocker without printing credentials or retrying a broader install.
+
+## Verify a tool decision
+
+Restart the client. In Codex, the owner must inspect and trust the ACP entries in `/hooks` after installation. In Claude Code, disabled hooks prevent enforcement. If a new session is needed, give the owner the next step rather than claiming the current session is protected.
+
+Have the agent run `pwd` with its shell tool in a non-sensitive directory. Ask the owner to confirm the matching decision in the local `~/.acp/audit.jsonl` or [Activity → Calls](https://cloud.agenticcontrolplane.com/activity). Do not dump logs into chat. Only the matching decision counts. [Removal instructions](https://github.com/agentic-control-plane/acp-install#uninstall).
 
 ## Path C: Sandbox tenant (human has no account)
 
@@ -47,7 +49,7 @@ Add the ACP MCP server:
 https://api.agenticcontrolplane.com/mcp
 ```
 
-Streamable HTTP; OAuth sign-in happens in the human's browser. Nine tools:
+Streamable HTTP; OAuth sign-in happens in the human's browser. Check the client’s available tools; workspace allowlists can differ.
 
 | Tool | What it returns |
 |---|---|
@@ -61,11 +63,9 @@ Streamable HTTP; OAuth sign-in happens in the human's browser. Nine tools:
 | `acp_recommendations` | Ranked, evidence-backed policy findings from workspace history |
 | `acp_propose_rule` | Drafts a policy rule for a human to confirm in the console — never applies it |
 
-Eight are read-only. `acp_propose_rule` is the only write-shaped tool, and its write lands as a draft a human must confirm.
+The hosted server may also expose `acp_wait_approval` to check a hold and `acp_deny_approval` to withdraw one. Neither can approve a call. Do not withdraw a hold without explicit instruction.
 
 ## Notes that apply to every path
 
-- ACP does not proxy or replace tools. MCP servers, shell commands, and file operations work exactly as before; ACP observes each call and allows/denies it.
-- ACP never modifies tool inputs or outputs.
-- The check adds ~50–200ms per tool call.
-- No new tools are exposed to the agent by the local hook — it only covers existing ones. The MCP server is the surface that adds tools, and those are the nine above.
+- A hook checks supported actions automatically. An MCP policy preview is advisory and does not enforce the result.
+- Output redaction, model cost visibility and offline behavior depend on the integration. Do not promise that every call will be blocked or allowed during an outage.
